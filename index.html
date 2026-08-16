@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TP Integrador — Sistema de Recomendaciones · Estructuras de Datos</title>
+<meta name="description" content="Trabajo Práctico Integrador de Estructuras de Datos: construí tu propio sistema de recomendaciones en Python, de TP0 a TP10.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0f0c;
+    --bg-raised:#0f1611;
+    --bg-panel:#0d1310;
+    --border:#1e2f22;
+    --border-bright:#2c4433;
+    --green:#4dffa0;
+    --green-dim:#2e7a55;
+    --green-glow: rgba(77,255,160,0.35);
+    --amber:#ffb454;
+    --text:#d6e4da;
+    --text-dim:#7d9488;
+    --text-bright:#eefff5;
+    --mono: 'JetBrains Mono', ui-monospace, monospace;
+    --sans: 'Inter', system-ui, sans-serif;
+    --radius: 3px;
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse at top, rgba(77,255,160,0.06), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    line-height:1.65;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{ background:var(--green-dim); color:var(--text-bright); }
+
+  a{ color:var(--green); text-decoration:none; }
+  a:hover{ text-decoration:underline; }
+  a:focus-visible, button:focus-visible, summary:focus-visible{
+    outline:2px solid var(--green); outline-offset:2px;
+  }
+
+  /* scanline overlay */
+  .scanlines{
+    position:fixed; inset:0; pointer-events:none; z-index:50;
+    background:repeating-linear-gradient(
+      to bottom, rgba(255,255,255,0.018) 0px, rgba(255,255,255,0.018) 1px,
+      transparent 1px, transparent 3px);
+    mix-blend-mode:overlay;
+    opacity:.5;
+  }
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto;}
+  }
+
+  h1,h2,h3,h4{ font-family:var(--mono); color:var(--text-bright); font-weight:700; letter-spacing:-0.01em; margin:0 0 .5em; }
+  code, .mono{ font-family:var(--mono); }
+  p{ margin:0 0 1em; color:var(--text); }
+  .dim{ color:var(--text-dim); }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:40;
+    display:flex; align-items:center; gap:.6em;
+    padding:.7em 1.2em;
+    background:rgba(10,15,12,0.85);
+    backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--border);
+    font-family:var(--mono); font-size:.8rem;
+  }
+  .topbar .dot{ width:8px; height:8px; border-radius:50%; background:var(--green); box-shadow:0 0 8px var(--green-glow); }
+  .topbar .path{ color:var(--text-dim); }
+  .topbar .path b{ color:var(--green); font-weight:600; }
+  .topbar .navlink{
+    margin-left:auto; display:none;
+  }
+  @media (min-width:720px){
+    .topbar .navtoggle{ display:none; }
+  }
+  .navtoggle{
+    margin-left:auto; background:none; border:1px solid var(--border-bright);
+    color:var(--green); font-family:var(--mono); font-size:.75rem; padding:.35em .7em;
+    border-radius:var(--radius); cursor:pointer;
+  }
+
+  /* ---------- layout ---------- */
+  .layout{
+    display:grid; grid-template-columns: 240px minmax(0,1fr); gap:0; max-width:1180px; margin:0 auto;
+  }
+  @media (max-width:900px){ .layout{ grid-template-columns: 1fr; } }
+
+  nav.sidebar{
+    position:sticky; top:46px; align-self:start;
+    height:calc(100vh - 46px); overflow-y:auto;
+    padding:1.6em 1em 3em 1.4em;
+    border-right:1px solid var(--border);
+    font-family:var(--mono); font-size:.78rem;
+  }
+  @media (max-width:900px){
+    nav.sidebar{
+      position:fixed; top:42px; left:0; right:0; height:auto; max-height:0;
+      overflow:hidden; border-right:none; border-bottom:1px solid var(--border);
+      background:var(--bg); transition:max-height .25s ease; z-index:39; padding:0 1.4em;
+    }
+    nav.sidebar.open{ max-height:70vh; overflow-y:auto; padding:1em 1.4em 2em; }
+  }
+  nav.sidebar .navgroup{ margin-bottom:1.3em; }
+  nav.sidebar .navgroup-title{ color:var(--text-dim); text-transform:uppercase; letter-spacing:.08em; font-size:.68rem; margin-bottom:.5em; }
+  nav.sidebar a{
+    display:block; color:var(--text-dim); padding:.28em 0; border-left:2px solid transparent; padding-left:.6em;
+  }
+  nav.sidebar a:hover, nav.sidebar a.active{ color:var(--green); border-left-color:var(--green); text-decoration:none; }
+
+  main{ padding:0 0 6em; min-width:0; }
+
+  /* ---------- hero ---------- */
+  .hero{ padding:4.5em 2em 3em; max-width:920px; margin:0 auto; }
+  .terminal-window{
+    background:var(--bg-panel); border:1px solid var(--border-bright); border-radius:8px;
+    box-shadow:0 0 0 1px rgba(0,0,0,.4), 0 20px 60px -20px rgba(0,0,0,.7), 0 0 40px -10px var(--green-glow);
+    overflow:hidden;
+  }
+  .terminal-titlebar{
+    display:flex; align-items:center; gap:.5em; padding:.6em .9em;
+    background:var(--bg-raised); border-bottom:1px solid var(--border);
+  }
+  .terminal-titlebar .tdot{ width:10px; height:10px; border-radius:50%; }
+  .terminal-titlebar .tdot:nth-child(1){ background:#ff5f57; }
+  .terminal-titlebar .tdot:nth-child(2){ background:#febc2e; }
+  .terminal-titlebar .tdot:nth-child(3){ background:#28c840; }
+  .terminal-titlebar .ttitle{ margin-left:.6em; font-family:var(--mono); font-size:.75rem; color:var(--text-dim); }
+  .terminal-body{
+    font-family:var(--mono); font-size:.92rem; padding:1.4em 1.4em 1.6em; min-height:220px;
+    color:var(--green); white-space:pre-wrap;
+  }
+  .terminal-body .prompt{ color:var(--text-dim); }
+  .cursor{ display:inline-block; width:.55em; height:1.1em; background:var(--green); vertical-align:text-bottom; box-shadow:0 0 6px var(--green-glow); animation:blink 1s steps(1) infinite; }
+  @keyframes blink{ 50%{ opacity:0; } }
+
+  .hero-title{ margin-top:1.6em; }
+  .eyebrow{
+    font-family:var(--mono); font-size:.78rem; color:var(--amber); letter-spacing:.12em; text-transform:uppercase;
+    margin-bottom:.8em; display:flex; align-items:center; gap:.6em;
+  }
+  .eyebrow::before{ content:"▸"; color:var(--green); }
+  .hero h1{
+    font-size:clamp(2rem, 5vw, 3.1rem); line-height:1.08; margin-bottom:.4em;
+  }
+  .hero h1 .accent{ color:var(--green); }
+  .hero .lede{ font-size:1.08rem; color:var(--text-dim); max-width:60ch; }
+  .hero .meta-row{ display:flex; flex-wrap:wrap; gap:.7em; margin-top:1.6em; }
+  .chip{
+    font-family:var(--mono); font-size:.75rem; border:1px solid var(--border-bright); color:var(--text-dim);
+    padding:.35em .7em; border-radius:20px; background:var(--bg-raised);
+  }
+  .chip b{ color:var(--green); font-weight:600; }
+
+  /* ---------- sections ---------- */
+  section.part{ padding:3.2em 2em 0; max-width:920px; margin:0 auto; scroll-margin-top:60px; }
+  .part-head{ display:flex; align-items:baseline; gap:.7em; margin-bottom:.3em; padding-bottom:.7em; border-bottom:1px solid var(--border); }
+  .part-num{ font-family:var(--mono); color:var(--green-dim); font-size:1rem; }
+  section.part h2{ font-size:1.5rem; margin:0; }
+  section.part h3{ font-size:1.15rem; margin-top:1.8em; color:var(--text-bright); }
+  section.part h3 .icon{ margin-right:.35em; }
+  section.part > .intro{ color:var(--text-dim); margin-top:1em; }
+
+  blockquote{
+    margin:1.2em 0; padding:.9em 1.1em; border-left:3px solid var(--amber);
+    background:rgba(255,180,84,0.06); border-radius:0 var(--radius) var(--radius) 0;
+    color:var(--text); font-size:.95rem;
+  }
+  blockquote b{ color:var(--amber); }
+
+  pre.ascii{
+    background:var(--bg-panel); border:1px solid var(--border); border-radius:var(--radius);
+    padding:1em 1.2em; overflow-x:auto; font-family:var(--mono); font-size:.82rem; color:var(--green);
+    line-height:1.5;
+  }
+  code.inline{ background:var(--bg-panel); border:1px solid var(--border); padding:.1em .4em; border-radius:3px; color:var(--green); font-size:.88em; }
+
+  table{ width:100%; border-collapse:collapse; margin:1.3em 0; font-size:.9rem; }
+  th, td{ text-align:left; padding:.55em .8em; border-bottom:1px solid var(--border); }
+  th{ font-family:var(--mono); color:var(--green); font-weight:600; font-size:.78rem; text-transform:uppercase; letter-spacing:.04em; border-bottom:1px solid var(--border-bright); }
+  tr:hover td{ background:rgba(77,255,160,0.03); }
+  td b{ color:var(--text-bright); }
+
+  .domain-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:.6em; margin:1.2em 0; }
+  .domain-card{ border:1px solid var(--border); background:var(--bg-panel); border-radius:var(--radius); padding:.8em .9em; font-size:.85rem; }
+  .domain-card .emoji{ font-size:1.3rem; display:block; margin-bottom:.3em; }
+  .domain-card .dname{ color:var(--text-bright); font-weight:600; }
+  .domain-card .drel{ color:var(--text-dim); font-size:.8rem; margin-top:.2em; }
+
+  /* TP timeline (order carries real meaning: it IS the repo commit sequence) */
+  .tp-timeline{ position:relative; margin:2em 0; padding-left:2.4em; border-left:1px dashed var(--border-bright); }
+  .tp-item{ position:relative; margin-bottom:2.6em; scroll-margin-top:60px; }
+  .tp-item:last-child{ margin-bottom:0; }
+  .tp-item::before{
+    content: attr(data-tp);
+    position:absolute; left:-2.86em; top:0;
+    width:2.1em; height:2.1em; border-radius:50%;
+    background:var(--bg-panel); border:1px solid var(--green-dim); color:var(--green);
+    font-family:var(--mono); font-size:.72rem; font-weight:700;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .tp-item h4{ font-size:1.05rem; color:var(--text-bright); margin-bottom:.15em; }
+  .tp-item .tp-tag{ font-family:var(--mono); font-size:.72rem; color:var(--amber); text-transform:uppercase; letter-spacing:.06em; }
+  .tp-item .tp-mission{ font-style:normal; color:var(--text-dim); margin:.5em 0 1em; }
+  .tp-item ul{ margin:.6em 0 1em; padding-left:1.2em; }
+  .tp-item li{ margin-bottom:.35em; }
+  .deliverable{
+    margin-top:1em; font-size:.85rem; font-family:var(--mono); color:var(--text-dim);
+    border-top:1px dashed var(--border); padding-top:.7em;
+  }
+  .deliverable b{ color:var(--green); }
+
+  .checklist{ list-style:none; padding:0; margin:1.2em 0; }
+  .checklist li{
+    display:flex; gap:.6em; align-items:flex-start; padding:.4em 0; border-bottom:1px solid var(--border);
+    font-size:.92rem;
+  }
+  .checklist li::before{ content:"☐"; color:var(--green-dim); font-family:var(--mono); flex-shrink:0; }
+
+  details{ background:var(--bg-panel); border:1px solid var(--border); border-radius:var(--radius); margin:1em 0; padding:.2em 1em; }
+  summary{ cursor:pointer; padding:.7em 0; font-family:var(--mono); color:var(--green); font-size:.85rem; }
+  details[open] summary{ border-bottom:1px solid var(--border); margin-bottom:.6em; }
+  details .crit{ padding-bottom:1em; }
+  details .crit p{ font-size:.88rem; margin-bottom:.9em; }
+  details .crit b{ color:var(--text-bright); }
+
+  .rubric-table td:last-child, .rubric-table th:last-child{ text-align:right; font-family:var(--mono); }
+
+  .filetree{ font-family:var(--mono); font-size:.82rem; color:var(--text-dim); background:var(--bg-panel); border:1px solid var(--border); border-radius:var(--radius); padding:1em 1.2em; overflow-x:auto; }
+  .filetree .f{ color:var(--green); }
+  .filetree .d{ color:var(--amber); }
+
+  .qa-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(240px,1fr)); gap:1em; margin:1.4em 0; }
+  .qa-card{ border:1px solid var(--border); background:var(--bg-panel); border-radius:var(--radius); padding:1em 1.1em; }
+  .qa-card h4{ font-size:.85rem; color:var(--amber); text-transform:uppercase; letter-spacing:.05em; margin-bottom:.6em; }
+  .qa-card ul{ margin:0; padding-left:1.1em; font-size:.86rem; color:var(--text); }
+  .qa-card li{ margin-bottom:.4em; }
+
+  .not-list{ display:grid; grid-template-columns:repeat(auto-fit, minmax(220px,1fr)); gap:.6em; margin:1.2em 0; }
+  .not-list li{ list-style:none; background:var(--bg-panel); border:1px solid var(--border); border-left:3px solid #7a4646; padding:.7em .9em; font-size:.87rem; border-radius:0 var(--radius) var(--radius) 0; }
+
+  .final-mission{
+    margin:3em 0 1em; padding:2.2em; text-align:center; border:1px solid var(--border-bright); border-radius:8px;
+    background:radial-gradient(ellipse at center, rgba(77,255,160,0.07), transparent 70%);
+  }
+  .final-mission .line1{ color:var(--text-dim); font-size:1rem; }
+  .final-mission .line2{ font-family:var(--mono); font-size:1.35rem; color:var(--text-bright); margin:.5em 0; }
+  .final-mission .line3{ color:var(--green); font-size:1.5rem; font-weight:700; font-family:var(--mono); }
+
+  footer{
+    max-width:920px; margin:4em auto 2em; padding:2em; border-top:1px solid var(--border);
+    font-family:var(--mono); font-size:.8rem; color:var(--text-dim); display:flex; flex-wrap:wrap; gap:1.5em; justify-content:space-between;
+  }
+  footer a{ color:var(--green); }
+
+  ::-webkit-scrollbar{ width:10px; }
+  ::-webkit-scrollbar-track{ background:var(--bg); }
+  ::-webkit-scrollbar-thumb{ background:var(--border-bright); border-radius:5px; }
+</style>
+</head>
+<body>
+<div class="scanlines" aria-hidden="true"></div>
+
+<div class="topbar">
+  <span class="dot" aria-hidden="true"></span>
+  <span class="path">~/materias/estructuras-de-datos/<b>tp-integrador</b></span>
+  <button class="navtoggle" id="navToggle" aria-expanded="false" aria-controls="sidebar">índice ▾</button>
+</div>
+
+<div class="layout">
+  <nav class="sidebar" id="sidebar" aria-label="Índice del documento">
+    <div class="navgroup">
+      <div class="navgroup-title">Documento</div>
+      <a href="#parte1">I · El proyecto</a>
+      <a href="#parte2">II · Organización</a>
+      <a href="#parte3">III · Las etapas</a>
+      <a href="#parte4">IV · Requisitos y arquitectura</a>
+      <a href="#parte5">V · Reglas</a>
+      <a href="#parte6">VI · Desafíos opcionales</a>
+      <a href="#parte7">VII · Documentación obligatoria</a>
+      <a href="#parte8">VIII · Defensa final</a>
+      <a href="#parte9">IX · Rúbrica</a>
+      <a href="#parte10">X · Preguntas clave</a>
+      <a href="#parte11">XI · Qué NO se busca</a>
+    </div>
+    <div class="navgroup">
+      <div class="navgroup-title">Etapas TP0 → TP10</div>
+      <a href="#tp0">TP0 Lanzamiento</a>
+      <a href="#tp1">TP1 Objetos y clases</a>
+      <a href="#tp2">TP2 Complejidad</a>
+      <a href="#tp3">TP3 Árbol binario</a>
+      <a href="#tp4">TP4 AVL</a>
+      <a href="#tp5">TP5 Árboles generales</a>
+      <a href="#tp6">TP6 Heap</a>
+      <a href="#tp7">TP7 Grafos</a>
+      <a href="#tp8">TP8 BFS / DFS</a>
+      <a href="#tp9">TP9 Caminos mínimos</a>
+      <a href="#tp10">TP10 Demo Day</a>
+    </div>
+  </nav>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero">
+      <div class="terminal-window">
+        <div class="terminal-titlebar">
+          <span class="tdot"></span><span class="tdot"></span><span class="tdot"></span>
+          <span class="ttitle">cinebot — python3 main.py</span>
+        </div>
+        <div class="terminal-body" id="typewriter" aria-hidden="true"></div>
+      </div>
+
+      <div class="hero-title">
+        <div class="eyebrow">Estructuras de Datos · Trabajo Práctico Integrador</div>
+        <h1>Construí tu propio <span class="accent">sistema de recomendaciones</span></h1>
+        <p class="lede">Once entregas, un solo repositorio, un producto real. De <code class="inline">TP0</code> a <code class="inline">TP10</code> vas a modelar un dominio, elegir la estructura correcta para cada problema y defenderlo como se defiende software en producción.</p>
+        <div class="meta-row">
+          <span class="chip">Lenguaje: <b>Python</b></span>
+          <span class="chip">Modalidad: <b>grupos de 2–3</b></span>
+          <span class="chip">Interfaz: <b>terminal</b></span>
+          <span class="chip">Entrega: <b>1 repo por grupo</b></span>
+          <span class="chip">Nómina a: <b>angel.bianco@unab.edu.ar</b></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- PARTE I -->
+    <section class="part" id="parte1">
+      <div class="part-head"><span class="part-num">I</span><h2>El proyecto</h2></div>
+
+      <h3>1.1 &nbsp;La idea</h3>
+      <p>Durante la cursada no vamos a resolver ejercicios sueltos y desconectados entre sí. En cambio, <b>cada Trabajo Práctico construye una pieza de un único producto</b>, y al final de la cursada cada equipo va a tener una aplicación real, funcional, que va a poder mostrar y defender.</p>
+      <p>La consigna general es construir un <b>sistema de recomendaciones</b>: dado un conjunto de elementos de un dominio (películas, juegos, libros, música, etc.), el sistema debe poder guardarlos, buscarlos, ordenarlos, relacionarlos entre sí y recomendar nuevos elementos a partir de uno dado.</p>
+
+      <h3>1.2 &nbsp;Elegí tu universo 🌎</h3>
+      <p>El ejemplo guía de esta consigna es <b>CineBot</b> (películas), pero cada equipo puede elegir otro dominio, siempre que sea aprobado por la cátedra:</p>
+      <div class="domain-grid">
+        <div class="domain-card"><span class="emoji">🎬</span><span class="dname">Películas</span><div class="drel">"Si te gustó X, te gusta Y"</div></div>
+        <div class="domain-card"><span class="emoji">🎮</span><span class="dname">Videojuegos</span><div class="drel">Mismo género / mismo estudio</div></div>
+        <div class="domain-card"><span class="emoji">🎵</span><span class="dname">Música</span><div class="drel">Mismo artista / colaboración</div></div>
+        <div class="domain-card"><span class="emoji">📚</span><span class="dname">Libros</span><div class="drel">Misma saga / mismo autor</div></div>
+        <div class="domain-card"><span class="emoji">🍕</span><span class="dname">Gastronomía</span><div class="drel">Comparten ingredientes</div></div>
+        <div class="domain-card"><span class="emoji">✈️</span><span class="dname">Viajes / turismo</span><div class="drel">Rutas o cercanía geográfica</div></div>
+        <div class="domain-card"><span class="emoji">⚽</span><span class="dname">Deportes</span><div class="drel">Rivalidad / misma liga</div></div>
+        <div class="domain-card"><span class="emoji">🧙</span><span class="dname">Juegos de rol</span><div class="drel">Sinergias de build</div></div>
+        <div class="domain-card"><span class="emoji">📺</span><span class="dname">Series</span><div class="drel">Mismo creador / crossover</div></div>
+      </div>
+      <blockquote>💡 <b>Mini ejemplo de justificación de dominio:</b> "Elegimos videojuegos porque uno de los integrantes del equipo tiene un dataset propio de +2000 juegos scrapeado de Steam, lo que nos da datos reales para trabajar durante toda la cursada."</blockquote>
+
+      <h3>1.3 &nbsp;El desafío, en una frase</h3>
+      <blockquote><b>Construir un sistema capaz de almacenar, buscar, ordenar, relacionar y recomendar elementos de un dominio real, utilizando estructuras de datos y algoritmos implementados en Python.</b></blockquote>
+
+      <h3>1.4 &nbsp;Ejemplo guía: CineBot 🍿</h3>
+      <pre class="ascii">&gt; Buscar película
+Título: Matrix
+
+&gt; Top 10 películas
+
+&gt; Películas relacionadas con Matrix
+
+&gt; ¿Qué puedo ver si me gustó Matrix?
+
+&gt; Buscar camino entre Matrix y Blade Runner
+
+&gt; Recomendarme una película de ciencia ficción</pre>
+      <p>Salida esperada:</p>
+      <pre class="ascii">╔══════════════════════════════════════╗
+║          🎬 CINEBOT                  ║
+╠══════════════════════════════════════╣
+║ Si te gustó MATRIX, quizás te         ║
+║ interesen:                            ║
+║                                        ║
+║ 1. Inception             ⭐ 9.1        ║
+║ 2. Blade Runner 2049     ⭐ 8.8        ║
+║ 3. Ex Machina            ⭐ 8.6        ║
+║                                        ║
+╚══════════════════════════════════════╝</pre>
+      <p>Detrás de esa pantalla tiene que haber <b>estructuras de datos reales</b> (árboles, heaps, grafos) resolviendo esas consultas — no <code class="inline">if</code>/<code class="inline">else</code> ni listas recorridas a fuerza bruta donde correspondería usar otra estructura.</p>
+    </section>
+
+    <!-- PARTE II -->
+    <section class="part" id="parte2">
+      <div class="part-head"><span class="part-num">II</span><h2>Cómo se organiza el trabajo</h2></div>
+
+      <h3>2.1 &nbsp;Equipos</h3>
+      <ul>
+        <li>Grupos de <b>2 o 3 personas</b>.</li>
+        <li>Durante la <b>primera semana</b>, cada grupo debe enviar su nómina a <a href="mailto:angel.bianco@unab.edu.ar">angel.bianco@unab.edu.ar</a>. El correo debe incluir nombre y apellido de todos los integrantes.</li>
+        <li>Un único repositorio por grupo (ver Parte VII).</li>
+        <li><b>Todos</b> los integrantes deben poder explicar <b>cualquier parte</b> del código en la defensa final — no hay "el que hizo los grafos" y listo.</li>
+      </ul>
+
+      <h3>2.2 &nbsp;Interfaz obligatoria: terminal 💻</h3>
+      <p>La aplicación debe funcionar mediante una interfaz de <b>línea de comandos</b>, clara y usable por alguien que no conoce la implementación interna:</p>
+      <pre class="ascii">========================================
+        🎬 CINEBOT — TERMINAL
+========================================
+
+1. Buscar elemento
+2. Explorar categorías
+3. Ver Top 10
+4. Ver elementos relacionados
+5. Explorar conexiones
+6. Encontrar camino
+7. Obtener recomendaciones
+0. Salir
+
+----------------------------------------
+Opción:</pre>
+      <p>No es necesario (ni se pide) desarrollar una interfaz gráfica. El foco sigue siendo el diseño e implementación de estructuras y algoritmos.</p>
+
+      <h3>2.3 &nbsp;Extensión opcional: Telegram 🤖</h3>
+      <p>Una vez terminada la app de terminal, el equipo puede sumar un bot de Telegram que <b>reutilice las mismas clases y estructuras</b>, no una reimplementación paralela.</p>
+      <pre class="ascii">Usuario → Telegram
+             ↓
+        CineBot
+             ↓
+      Recomendador
+             ↓
+ ┌───────────┼───────────┐
+ Árbol      Heap       Grafo</pre>
+
+      <h3>2.4 &nbsp;Objetivos de aprendizaje</h3>
+      <p>Al finalizar, cada estudiante debe poder:</p>
+      <ul>
+        <li>Modelar un problema real con POO.</li>
+        <li>Elegir la estructura de datos adecuada para cada necesidad.</li>
+        <li>Implementar en Python: árboles binarios, AVL, árboles generales, heaps, grafos.</li>
+        <li>Implementar BFS, DFS y caminos mínimos.</li>
+        <li>Analizar y comparar la complejidad temporal de distintas soluciones.</li>
+        <li>Justificar técnicamente cada decisión de diseño.</li>
+        <li>Documentar y defender un producto de software como se haría en un entorno profesional.</li>
+      </ul>
+    </section>
+
+    <!-- PARTE III -->
+    <section class="part" id="parte3">
+      <div class="part-head"><span class="part-num">III</span><h2>Las etapas del proyecto</h2></div>
+      <p class="intro">Cada etapa = un Trabajo Práctico = una entrega incremental sobre el mismo repositorio.</p>
+      <table>
+        <thead><tr><th>Etapa</th><th>Tema</th><th>Producto que se agrega</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">TP 0</td><td>Lanzamiento</td><td>Idea, requisitos, boceto</td></tr>
+          <tr><td class="mono">TP 1</td><td>Objetos y clases</td><td>Modelo + interfaz inicial</td></tr>
+          <tr><td class="mono">TP 2</td><td>Análisis de algoritmos</td><td>Comparación de estrategias</td></tr>
+          <tr><td class="mono">TP 3</td><td>Árboles binarios</td><td>Búsqueda eficiente</td></tr>
+          <tr><td class="mono">TP 4</td><td>AVL</td><td>Balance y eficiencia</td></tr>
+          <tr><td class="mono">TP 5</td><td>Árboles generales</td><td>Categorías y jerarquías</td></tr>
+          <tr><td class="mono">TP 6</td><td>Heap</td><td>Rankings y prioridades</td></tr>
+          <tr><td class="mono">TP 7</td><td>Grafos</td><td>Modelado de relaciones</td></tr>
+          <tr><td class="mono">TP 8</td><td>BFS / DFS</td><td>Exploración de la red</td></tr>
+          <tr><td class="mono">TP 9</td><td>Caminos mínimos</td><td>Optimización</td></tr>
+          <tr><td class="mono">TP 10</td><td>Integración</td><td>Producto final + defensa</td></tr>
+        </tbody>
+      </table>
+      <blockquote>⚠️ <b>Regla de oro:</b> cada etapa <b>se suma</b> a lo anterior. El proyecto nunca "empieza de cero" — llega a TP10 con todo lo construido en TP0-TP9 funcionando en conjunto.</blockquote>
+
+      <div class="tp-timeline">
+
+        <article class="tp-item" id="tp0" data-tp="00">
+          <div class="tp-tag">Lanzamiento</div>
+          <h4>🚀 Elegí tu universo</h4>
+          <p class="tp-mission"><b>Misión:</b> definir qué problema real quieren resolver y para quién.</p>
+          <p><b>Deben definir:</b></p>
+          <ul>
+            <li>Nombre del proyecto.</li>
+            <li>Dominio elegido y por qué.</li>
+            <li>Problema que resuelve.</li>
+            <li>Usuario objetivo (una persona concreta, no "el usuario en general").</li>
+            <li>Cinco funcionalidades iniciales.</li>
+            <li>Un ejemplo de interacción.</li>
+            <li>Primer boceto de la interfaz de terminal.</li>
+          </ul>
+          <blockquote>💡 <b>Mini ejemplo:</b> Nombre: "BookBridge". Dominio: libros. Problema: "no sé qué leer después de terminar un libro que me encantó". Usuario objetivo: lector de ciencia ficción que termina una saga y no sabe qué seguir.</blockquote>
+          <div class="deliverable"><b>Entregables:</b> documento breve de propuesta (1 página) · diagrama inicial de clases o componentes · ejemplo de uso (input/output tipo consola).</div>
+        </article>
+
+        <article class="tp-item" id="tp1" data-tp="01">
+          <div class="tp-tag">Objetos y clases</div>
+          <h4>🧱 Construí el corazón del sistema</h4>
+          <p class="tp-mission"><b>Misión:</b> transformar la idea en un programa funcional mínimo.</p>
+          <p><b>Deben:</b></p>
+          <ul>
+            <li>Definir las clases principales del dominio (ej: <code class="inline">Pelicula</code>, <code class="inline">Usuario</code>, <code class="inline">Genero</code>).</li>
+            <li>Implementar encapsulamiento (atributos privados/protegidos, getters cuando corresponda).</li>
+            <li>Definir interfaces apropiadas entre módulos.</li>
+            <li>Cargar y gestionar datos (desde JSON/CSV, por ejemplo).</li>
+            <li>Crear la interfaz de terminal.</li>
+            <li>Implementar al menos tres operaciones útiles: <b>Buscar</b>, <b>Listar</b>, <b>Filtrar</b>.</li>
+          </ul>
+          <pre class="ascii">class Pelicula:
+    def __init__(self, titulo, genero, rating):
+        self._titulo = titulo
+        self._genero = genero
+        self._rating = rating
+
+    def __repr__(self):
+        return f"{self._titulo} ({self._genero}) ⭐{self._rating}"</pre>
+          <div class="deliverable"><b>Entregables:</b> código fuente, datos de prueba, README, instrucciones de ejecución, demo de la v1.</div>
+        </article>
+
+        <article class="tp-item" id="tp2" data-tp="02">
+          <div class="tp-tag">Complejidad</div>
+          <h4>⚡ ¿Qué tan rápido es?</h4>
+          <p class="tp-mission"><b>Misión:</b> resolver una misma necesidad con <b>al menos dos estrategias distintas</b>.</p>
+          <pre class="ascii">Buscar película
+        ↓
+ ┌───────────────┐
+ │               │
+Búsqueda       Búsqueda
+secuencial      en árbol</pre>
+          <p><b>Deben:</b></p>
+          <ul>
+            <li>Elegir una operación crítica del sistema (ej: búsqueda por título).</li>
+            <li>Implementar dos estrategias para resolverla.</li>
+            <li>Medir su comportamiento con distintos tamaños de entrada (100, 1.000, 10.000 elementos...).</li>
+            <li>Expresar la complejidad con notación O(), Ω o Θ según corresponda.</li>
+            <li>Comparar resultados y explicar cuál conviene y por qué.</li>
+          </ul>
+          <table>
+            <thead><tr><th>N elementos</th><th>Búsqueda secuencial</th><th>Búsqueda en árbol</th></tr></thead>
+            <tbody>
+              <tr><td>1.000</td><td>0.8 ms</td><td>0.02 ms</td></tr>
+              <tr><td>10.000</td><td>7.9 ms</td><td>0.03 ms</td></tr>
+              <tr><td>100.000</td><td>78 ms</td><td>0.05 ms</td></tr>
+            </tbody>
+          </table>
+          <div class="deliverable"><b>Entregables:</b> código de ambas estrategias, script de experimentos, tabla de resultados, análisis de complejidad, conclusión técnica.</div>
+        </article>
+
+        <article class="tp-item" id="tp3" data-tp="03">
+          <div class="tp-tag">Árbol binario de búsqueda</div>
+          <h4>🌳 Poné un árbol en tu sistema</h4>
+          <p class="tp-mission"><b>Misión:</b> incorporar un árbol binario para resolver una necesidad real del proyecto (típicamente, búsqueda ordenada).</p>
+          <pre class="ascii">              Matrix
+             /      \
+       Inception   Titanic</pre>
+          <ul>
+            <li>Definir la clave de ordenamiento (¿por título? ¿por rating? ¿por año?).</li>
+            <li>Implementar inserción, búsqueda y recorridos (inorder, preorder, postorder).</li>
+            <li>Integrar el árbol a una funcionalidad real de la app (no un árbol "de juguete" aislado).</li>
+            <li>Comparar contra la búsqueda secuencial del TP2.</li>
+          </ul>
+          <div class="deliverable"><b>Entregables:</b> implementación del árbol, pruebas, comparación de estrategias, versión 2 de la app.</div>
+        </article>
+
+        <article class="tp-item" id="tp4" data-tp="04">
+          <div class="tp-tag">AVL</div>
+          <h4>🌳⚠️ El árbol también puede enfermarse</h4>
+          <p class="tp-mission"><b>Misión:</b> investigar qué pasa cuando un árbol pierde el equilibrio.</p>
+          <ul>
+            <li>Generar casos donde el BST del TP3 quede desbalanceado (ej: insertar datos ya ordenados).</li>
+            <li>Implementar AVL con las rotaciones correspondientes.</li>
+            <li>Comparar BST común vs. AVL en esos casos de desbalance.</li>
+            <li>Explicar por qué el balance importa (relación con la complejidad O(log n) vs O(n)).</li>
+          </ul>
+          <blockquote>💡 <b>Mini ejemplo:</b> insertar títulos en orden alfabético en un BST común degenera en una lista enlazada (O(n) por búsqueda); el mismo dataset en un AVL mantiene la altura en O(log n).</blockquote>
+          <div class="deliverable"><b>Entregables:</b> código AVL, experimentos de desbalance, comparación, conclusión técnica.</div>
+        </article>
+
+        <article class="tp-item" id="tp5" data-tp="05">
+          <div class="tp-tag">Árboles generales (n-arios)</div>
+          <h4>🌲 Organizá tu universo</h4>
+          <p class="tp-mission"><b>Misión:</b> representar una jerarquía natural del dominio.</p>
+          <pre class="ascii">Películas
+│
+├── Ciencia ficción
+│   ├── Cyberpunk
+│   ├── Viajes temporales
+│   └── Inteligencia artificial
+│
+├── Acción
+│
+└── Comedia</pre>
+          <p>Definir una jerarquía significativa del dominio, implementar el árbol general, agregar búsquedas y recorridos, e integrarlo a la interfaz de terminal (ej: opción "Explorar categorías").</p>
+          <div class="deliverable"><b>Entregables:</b> árbol general integrado, ejemplos de recorridos, funcionalidad en terminal, versión 3.</div>
+        </article>
+
+        <article class="tp-item" id="tp6" data-tp="06">
+          <div class="tp-tag">Colas de prioridad</div>
+          <h4>🏆 Que el sistema elija primero</h4>
+          <p class="tp-mission"><b>Misión:</b> crear un ranking dinámico de recomendaciones.</p>
+          <pre class="ascii">TOP 5
+
+🥇 Matrix              9.8
+🥈 Inception           9.6
+🥉 Interstellar        9.5
+4. Blade Runner        9.2
+5. Ex Machina          9.0</pre>
+          <p>Definir una función de prioridad (¿rating? ¿popularidad? ¿combinación de factores?), implementar la heap binaria manualmente (según reglas de cátedra), obtener el Top-N eficientemente e integrarlo al sistema. Justificar por qué un heap y no, por ejemplo, ordenar todo el dataset cada vez.</p>
+          <div class="deliverable"><b>Entregables:</b> heap integrada, función de prioridad, consulta Top-N, versión 4.</div>
+        </article>
+
+        <article class="tp-item" id="tp7" data-tp="07">
+          <div class="tp-tag">Grafos</div>
+          <h4>🕸️ Conectá las cosas</h4>
+          <p class="tp-mission"><b>Misión:</b> convertir las relaciones del dominio en una red.</p>
+          <pre class="ascii">             Matrix
+            /      \
+      Inception   Terminator
+          |          |
+     Interstellar   Alien</pre>
+          <p><b>Deben definir y justificar:</b></p>
+          <ul>
+            <li><b>Vértices:</b> ¿qué representa cada nodo? (ej: "un vértice = una película")</li>
+            <li><b>Aristas:</b> ¿qué significa que dos elementos estén conectados? (ej: "comparten género y director")</li>
+            <li><b>Tipo de grafo:</b> ¿dirigido o no dirigido? ¿pesado o no pesado?</li>
+            <li><b>Representación:</b> lista de adyacencia o matriz de adyacencia (justificar la elección según densidad esperada del grafo).</li>
+          </ul>
+          <div class="deliverable"><b>Entregables:</b> modelo del grafo, representación implementada, ejemplos de consultas, funcionalidad integrada, versión 5.</div>
+        </article>
+
+        <article class="tp-item" id="tp8" data-tp="08">
+          <div class="tp-tag">Recorridos</div>
+          <h4>🔎 Explorá la red</h4>
+          <p class="tp-mission"><b>Misión:</b> usar recorridos de grafos para responder preguntas reales.</p>
+          <p><b>Deben implementar BFS y DFS</b>, y definir:</p>
+          <ul>
+            <li>Una consulta que se resuelva con BFS (ej: "¿cuál es la película relacionada más cercana a Matrix?" → BFS, porque busca el camino más corto en aristas).</li>
+            <li>Una consulta que se resuelva con DFS (ej: "explorá todas las películas relacionadas con Matrix, en profundidad" → DFS).</li>
+          </ul>
+          <p><b>Deben analizar:</b> qué hace cada algoritmo, cuándo conviene cada uno, su complejidad y sus diferencias.</p>
+          <div class="deliverable"><b>Entregables:</b> BFS funcionando, DFS funcionando, dos casos de uso reales, análisis de complejidad, versión 6.</div>
+        </article>
+
+        <article class="tp-item" id="tp9" data-tp="09">
+          <div class="tp-tag">Optimización</div>
+          <h4>🗺️ Encontrá el mejor camino</h4>
+          <p class="tp-mission"><b>Misión:</b> resolver un problema de optimización dentro del dominio.</p>
+          <pre class="ascii">Matrix
+  ↓
+Inception
+  ↓
+Interstellar
+  ↓
+Arrival</pre>
+          <p>Definir qué significa "costo" en su dominio (¿diferencia de rating? ¿distancia geográfica? ¿grado de similitud inverso?), implementar un algoritmo de camino mínimo (ej: Dijkstra) cuando corresponda, justificar el algoritmo elegido según las propiedades del grafo (pesos negativos, dirigido/no dirigido, densidad), y analizar su complejidad. Si el dominio tiene dependencias (ej: "ver primero X para entender Y"), pueden incorporar ordenamiento topológico.</p>
+          <div class="deliverable"><b>Entregables:</b> algoritmo integrado, caso de prueba, análisis de complejidad, versión 7.</div>
+        </article>
+
+        <article class="tp-item" id="tp10" data-tp="10">
+          <div class="tp-tag">Integración y defensa</div>
+          <h4>🏁 Demo Day</h4>
+          <p class="tp-mission"><b>Misión:</b> convertir todas las etapas anteriores en un producto coherente que:</p>
+          <ul>
+            <li>funcione de punta a punta;</li>
+            <li>sea ejecutable desde terminal;</li>
+            <li>integre todas las estructuras desarrolladas;</li>
+            <li>tenga datos suficientes para una demo real;</li>
+            <li>esté documentado (ver Parte VII);</li>
+            <li>pueda ser explicado por <b>todos</b> los integrantes.</li>
+          </ul>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- PARTE IV -->
+    <section class="part" id="parte4">
+      <div class="part-head"><span class="part-num">IV</span><h2>Requisitos mínimos y arquitectura</h2></div>
+
+      <h3>4.1 &nbsp;Checklist del producto final</h3>
+      <ul class="checklist">
+        <li>Carga de datos.</li>
+        <li>Búsqueda de elementos.</li>
+        <li>Al menos un árbol implementado e integrado.</li>
+        <li>Estructura de prioridades basada en heap.</li>
+        <li>Un grafo significativo.</li>
+        <li>BFS.</li>
+        <li>DFS.</li>
+        <li>Camino mínimo (o problema equivalente aprobado por la cátedra).</li>
+        <li>Funcionalidad de recomendaciones.</li>
+        <li>Análisis de complejidad de las operaciones clave.</li>
+        <li>Interfaz de terminal.</li>
+        <li>Pruebas (unitarias o de integración).</li>
+        <li>Documentación completa (Parte VII).</li>
+        <li>README con instrucciones de ejecución.</li>
+      </ul>
+
+      <h3>4.2 &nbsp;Arquitectura sugerida</h3>
+      <div class="filetree">proyecto/
+│
+├── <span class="d">modelos/</span>
+│   ├── <span class="f">pelicula.py</span>
+│   └── <span class="f">usuario.py</span>
+│
+├── <span class="d">estructuras/</span>
+│   ├── <span class="f">arbol.py</span>
+│   ├── <span class="f">avl.py</span>
+│   ├── <span class="f">heap.py</span>
+│   └── <span class="f">grafo.py</span>
+│
+├── <span class="d">algoritmos/</span>
+│   ├── <span class="f">busqueda.py</span>
+│   ├── <span class="f">bfs.py</span>
+│   ├── <span class="f">dfs.py</span>
+│   └── <span class="f">caminos.py</span>
+│
+├── <span class="d">datos/</span>
+│   └── <span class="f">peliculas.json</span>
+│
+├── <span class="d">servicios/</span>
+│   └── <span class="f">recomendador.py</span>
+│
+├── <span class="d">ui/</span>
+│   └── <span class="f">terminal.py</span>
+│
+├── <span class="d">telegram/</span>          # opcional
+│   └── <span class="f">bot.py</span>
+│
+├── <span class="d">tests/</span>
+│
+├── <span class="d">docs/</span>               # ver Parte VII
+│
+├── <span class="f">main.py</span>
+└── <span class="f">README.md</span></div>
+      <p>Esta estructura es solo una propuesta: el equipo puede organizar el proyecto de otra manera, pero debe poder <b>justificar sus decisiones de diseño</b> en la defensa.</p>
+    </section>
+
+    <!-- PARTE V -->
+    <section class="part" id="parte5">
+      <div class="part-head"><span class="part-num">V</span><h2>Reglas importantes</h2></div>
+      <ol>
+        <li>El lenguaje de programación es Python.</li>
+        <li>La interfaz mínima es por terminal.</li>
+        <li>Telegram es opcional.</li>
+        <li>Toda estructura incorporada debe tener una utilidad real dentro del proyecto.</li>
+        <li>No se agregan estructuras solo para "cumplir" — cada una debe resolver algo concreto.</li>
+        <li>Cuando una estructura sea el objetivo de una etapa, debe ser <b>implementada por el equipo</b> según las reglas de la cátedra (no usar <code class="inline">heapq</code> de la librería estándar si el TP pide implementar la heap, por ejemplo — salvo indicación contraria del docente).</li>
+        <li>Se pueden usar bibliotecas auxiliares cuando no oculten el objetivo académico de la etapa (ej: <code class="inline">json</code> para cargar datos sí; una librería de grafos que resuelva BFS por vos, no).</li>
+        <li>El proyecto conserva todas las funcionalidades desarrolladas en etapas anteriores.</li>
+        <li>El código está organizado y documentado.</li>
+        <li>Todos los integrantes pueden explicar el funcionamiento completo del sistema.</li>
+      </ol>
+    </section>
+
+    <!-- PARTE VI -->
+    <section class="part" id="parte6">
+      <div class="part-head"><span class="part-num">VI</span><h2>Desafíos opcionales</h2></div>
+
+      <h3>6.1 &nbsp;Telegram 🤖</h3>
+      <pre class="ascii">Usuario:
+¿Qué película me recomendás?
+
+CineBot:
+🍿 ¡Tengo algunas opciones!
+
+🥇 Inception — ⭐ 9.1
+🥈 Interstellar — ⭐ 8.9
+🥉 Arrival — ⭐ 8.7
+
+¿Querés ver películas similares a alguna?</pre>
+      <p>El bot debe reutilizar el sistema ya construido. <b>No es válido</b> que Telegram sea solo una interfaz que delega toda la lógica en un servicio externo o reimplementa la lógica por su cuenta.</p>
+
+      <h3>6.2 &nbsp;Otros desafíos opcionales</h3>
+      <ul class="checklist">
+        <li>Interfaz de Telegram.</li>
+        <li>Usuarios y perfiles.</li>
+        <li>Preferencias personales.</li>
+        <li>Recomendaciones personalizadas.</li>
+        <li>Persistencia de preferencias.</li>
+        <li>Importación automática de datos.</li>
+        <li>Comparación entre distintas implementaciones.</li>
+        <li>Visualización de recorridos y caminos.</li>
+        <li>Cache de consultas frecuentes.</li>
+        <li>Sistema de puntuación / gamificación.</li>
+        <li>Pruebas automatizadas.</li>
+        <li>Medición experimental de rendimiento.</li>
+      </ul>
+    </section>
+
+    <!-- PARTE VII -->
+    <section class="part" id="parte7">
+      <div class="part-head"><span class="part-num">VII</span><h2>📂 Documentación obligatoria del proyecto</h2></div>
+      <blockquote>Esta parte es <b>nueva respecto a un TP tradicional</b>: la idea es que el equipo trabaje <b>como un equipo de desarrollo real</b>, con las mismas prácticas mínimas de gestión y documentación que se usan en la industria. No hace falta usar herramientas pagas ni complejas: alcanza con lo gratuito (Trello, GitHub Projects, draw.io, etc.).</blockquote>
+
+      <h3>7.1 &nbsp;Un solo repositorio por grupo</h3>
+      <ul>
+        <li>Se entrega <b>un único repositorio Git</b> (GitHub, GitLab o similar) por equipo, con <b>todos</b> los integrantes como colaboradores.</li>
+        <li>El repositorio se usa <b>desde el TP0 hasta el TP10</b>: no se crean repos nuevos por etapa. La historia de commits debe reflejar la evolución del proyecto.</li>
+        <li>Se recomienda usar <b>branches</b> por funcionalidad y <code class="inline">pull requests</code> (aunque sea entre compañeros) para simular un flujo de trabajo profesional.</li>
+        <li>El <code class="inline">main</code>/<code class="inline">master</code> siempre debe estar en un estado funcional al momento de cada entrega.</li>
+      </ul>
+      <p><b>Estructura mínima del repositorio:</b></p>
+      <div class="filetree">proyecto/
+├── <span class="f">README.md</span>
+├── <span class="d">docs/</span>
+│   ├── <span class="f">01-requerimientos.md</span>
+│   ├── <span class="f">02-casos-de-uso.md</span>
+│   ├── <span class="f">03-diagrama-clases.md</span>   (o .png/.drawio)
+│   ├── <span class="f">04-diagrama-datos.md</span>    (estructuras y sus conexiones)
+│   ├── <span class="f">05-gestion-proyecto.md</span>  (Trello/Scrum)
+│   └── <span class="d">capturas/</span>
+├── <span class="d">modelos/</span>
+├── <span class="d">estructuras/</span>
+├── <span class="d">algoritmos/</span>
+├── <span class="d">datos/</span>
+├── <span class="d">servicios/</span>
+├── <span class="d">ui/</span>
+├── <span class="d">tests/</span>
+└── <span class="f">main.py</span></div>
+
+      <h3>7.2 &nbsp;Documento de requerimientos</h3>
+      <p>Un archivo <code class="inline">docs/01-requerimientos.md</code> con:</p>
+      <ul>
+        <li><b>Requerimientos funcionales</b>: qué hace el sistema. Ejemplo: RF01 — El sistema debe permitir buscar una película por título. RF02 — El sistema debe mostrar el Top 10 de películas mejor rankeadas. RF03 — El sistema debe sugerir películas relacionadas a una dada.</li>
+        <li><b>Requerimientos no funcionales</b>: cómo debe comportarse el sistema. Ejemplo: RNF01 — La búsqueda por título debe resolverse en tiempo logarítmico sobre el total de elementos. RNF02 — El sistema debe soportar al menos 1.000 elementos sin degradar el tiempo de respuesta perceptiblemente.</li>
+        <li><b>Alcance y fuera de alcance</b>: qué el sistema explícitamente <b>no</b> va a hacer (ej: "no se implementa autenticación de usuarios").</li>
+      </ul>
+      <blockquote>💡 <b>Mini ejemplo de RF bien escrito:</b> "RF05 — El sistema debe permitir encontrar el camino de menor costo entre dos películas dadas, mostrando la secuencia completa de películas intermedias."</blockquote>
+
+      <h3>7.3 &nbsp;Diagrama de casos de uso</h3>
+      <p>Un archivo <code class="inline">docs/02-casos-de-uso.md</code> (o imagen) con un <b>diagrama de casos de uso</b> (notación UML, aunque sea informal) mostrando el actor (usuario) y las acciones principales que puede realizar: <i>Buscar elemento, Ver Top N, Explorar categorías, Ver relacionados, Encontrar camino, Pedir recomendación</i>. Se puede hacer con herramientas gratuitas como <a href="https://app.diagrams.net/" target="_blank" rel="noopener">draw.io</a>, Excalidraw, Lucidchart (plan free) o incluso a mano y escaneado.</p>
+      <pre class="ascii">Caso de uso: Buscar película
+Actor: Usuario
+Precondición: el catálogo de películas está cargado
+Flujo principal:
+  1. El usuario selecciona "Buscar elemento".
+  2. El sistema solicita el título.
+  3. El usuario ingresa el título.
+  4. El sistema busca en el árbol y devuelve el resultado.
+Flujo alternativo: si no se encuentra, el sistema sugiere títulos similares.</pre>
+
+      <h3>7.4 &nbsp;Diagrama de clases / componentes</h3>
+      <p>Un archivo <code class="inline">docs/03-diagrama-clases.md</code> (o imagen) con las clases principales del dominio y sus atributos/métodos, las clases de estructuras (<code class="inline">ArbolBST</code>, <code class="inline">AVL</code>, <code class="inline">Heap</code>, <code class="inline">Grafo</code>) y cómo se relacionan con las clases de dominio, y las relaciones entre clases (herencia, composición, asociación) indicadas con las flechas UML correspondientes.</p>
+      <pre class="ascii">Recomendador
+  ├── usa → ArbolBST&lt;Pelicula&gt;   (búsqueda por título)
+  ├── usa → Heap&lt;Pelicula&gt;       (ranking Top-N)
+  └── usa → Grafo&lt;Pelicula&gt;      (relaciones y caminos)
+
+Pelicula
+  ├── titulo: str
+  ├── genero: str
+  └── rating: float</pre>
+
+      <h3>7.5 &nbsp;Diagrama de conexión entre estructuras (objetos)</h3>
+      <p>Un archivo <code class="inline">docs/04-diagrama-datos.md</code> que muestre <b>cómo se conectan entre sí las estructuras de datos del sistema</b>, no solo las clases:</p>
+      <pre class="ascii">   [Datos crudos JSON]
+            │
+            ▼
+   [Lista de objetos Pelicula]
+      │        │         │
+      ▼        ▼         ▼
+  ArbolBST    Heap      Grafo
+ (por título) (por      (relaciones)
+              rating)      │
+                            ▼
+                    BFS / DFS / Dijkstra
+                            │
+                            ▼
+                     Recomendador
+                            │
+                            ▼
+                    Interfaz de terminal</pre>
+      <p>Este diagrama es clave porque va a ser parte de lo que expliquen en la <b>defensa técnica</b> (Parte VIII).</p>
+
+      <h3>7.6 &nbsp;Gestión de proyecto: Trello / Scrum</h3>
+      <p>Un archivo <code class="inline">docs/05-gestion-proyecto.md</code> con el link al tablero Trello (o GitHub Projects) usado durante la cursada, con columnas mínimas: <code class="inline">Backlog</code>, <code class="inline">En progreso</code>, <code class="inline">En revisión</code>, <code class="inline">Hecho</code>; evidencia de que el tablero se usó a lo largo del tiempo; y una breve descripción de la metodología usada (aunque sea un Scrum simplificado): sprints (1 por TP), historias de usuario, y retro breve al final de cada sprint.</p>
+      <blockquote>💡 <b>Mini ejemplo de historia de usuario:</b> "Como usuario quiero ver el Top 10 de películas para decidir rápido qué ver." Criterios de aceptación: se muestran exactamente 10 elementos ordenados por rating descendente; la consulta responde en menos de 1 segundo con 10.000 elementos cargados.</blockquote>
+
+      <h3>7.7 &nbsp;README principal</h3>
+      <p>El <code class="inline">README.md</code> de la raíz del repositorio debe incluir: nombre del proyecto y descripción breve, integrantes del equipo, instrucciones de instalación y ejecución, estructura del repositorio, enlaces a la documentación (<code class="inline">docs/</code>), y estado del proyecto.</p>
+
+      <h3>7.8 &nbsp;Checklist de documentación</h3>
+      <ul class="checklist">
+        <li><code class="inline">docs/01-requerimientos.md</code> (funcionales + no funcionales + alcance).</li>
+        <li><code class="inline">docs/02-casos-de-uso.md</code> (diagrama + descripción textual de al menos 5 casos de uso).</li>
+        <li><code class="inline">docs/03-diagrama-clases.md</code> (clases de dominio + clases de estructuras + relaciones).</li>
+        <li><code class="inline">docs/04-diagrama-datos.md</code> (conexión entre estructuras del sistema).</li>
+        <li><code class="inline">docs/05-gestion-proyecto.md</code> (link a Trello/Scrum board + metodología).</li>
+        <li><code class="inline">README.md</code> completo y actualizado.</li>
+        <li>Historial de commits que refleje avance incremental (no todo subido de una vez al final).</li>
+      </ul>
+    </section>
+
+    <!-- PARTE VIII -->
+    <section class="part" id="parte8">
+      <div class="part-head"><span class="part-num">VIII</span><h2>Defensa final (Demo Day) 🎤</h2></div>
+      <p>Cada equipo dispone de aproximadamente <b>7 a 10 minutos</b>, divididos en cuatro partes:</p>
+      <h3>8.1 &nbsp;Presentación — 1 minuto</h3>
+      <p>Responder: <i>¿Qué problema resuelve nuestro sistema?</i></p>
+      <h3>8.2 &nbsp;Demo — 3 minutos</h3>
+      <p>Mostrar el programa funcionando en vivo, sobre la aplicación real (no capturas ni video pregrabado).</p>
+      <h3>8.3 &nbsp;Parte técnica — 3 minutos</h3>
+      <ul>
+        <li>¿Dónde está el árbol? ¿Dónde el heap? ¿Dónde el grafo?</li>
+        <li>¿Dónde se usa BFS? ¿Dónde DFS?</li>
+        <li>¿Qué complejidad tienen las operaciones clave?</li>
+        <li>¿Por qué se eligieron esas estructuras?</li>
+        <li>Mostrar brevemente el diagrama de conexión entre estructuras (Parte 7.5).</li>
+      </ul>
+      <h3>8.4 &nbsp;Desafío sorpresa</h3>
+      <p>El docente puede plantear una consulta o modificación en el momento, por ejemplo:</p>
+      <blockquote>"Agreguen 100.000 elementos y vuelvan a realizar la búsqueda."<br>"Encuentren el camino entre A y B."<br>"¿Qué ocurriría si el dataset fuera 100 veces más grande?"</blockquote>
+      <p>El objetivo no es solo comprobar que el programa funciona, sino comprobar que <b>el equipo entiende las decisiones que tomó</b>.</p>
+    </section>
+
+    <!-- PARTE IX -->
+    <section class="part" id="parte9">
+      <div class="part-head"><span class="part-num">IX</span><h2>Rúbrica de evaluación</h2></div>
+      <table class="rubric-table">
+        <thead><tr><th>Criterio</th><th>Puntos</th></tr></thead>
+        <tbody>
+          <tr><td>Funcionamiento y completitud</td><td>20</td></tr>
+          <tr><td>Estructuras de datos</td><td>25</td></tr>
+          <tr><td>Algoritmos y complejidad</td><td>20</td></tr>
+          <tr><td>Diseño del software</td><td>10</td></tr>
+          <tr><td>Calidad del producto</td><td>10</td></tr>
+          <tr><td>Documentación</td><td>5</td></tr>
+          <tr><td>Defensa</td><td>10</td></tr>
+          <tr><td><b>TOTAL</b></td><td><b>100</b></td></tr>
+        </tbody>
+      </table>
+
+      <details>
+        <summary>📋 Detalle de cada criterio (click para expandir)</summary>
+        <div class="crit">
+          <p><b>Funcionamiento y completitud (20):</b> cumplimiento de requisitos, funcionamiento, integración de etapas, estabilidad.</p>
+          <p><b>Estructuras de datos (25):</b> implementación, correcta utilización, integración, elección adecuada, justificación.</p>
+          <p><b>Algoritmos y complejidad (20):</b> correctitud, análisis, complejidad, comparación de estrategias, eficiencia.</p>
+          <p><b>Diseño del software (10):</b> POO, modularidad, organización, claridad, mantenibilidad.</p>
+          <p><b>Calidad del producto (10):</b> interfaz de terminal, facilidad de uso, calidad de los datos, pruebas, experiencia de usuario.</p>
+          <p><b>Documentación (5):</b> README, instrucciones, explicación técnica, ejemplos — incluye la documentación de Parte VII.</p>
+          <p><b>Defensa (10):</b> comprensión, capacidad de explicación, justificación, respuestas a preguntas, participación de todos los integrantes.</p>
+        </div>
+      </details>
+
+      <h3>9.1 &nbsp;Pautas generales de evaluación</h3>
+      <ul>
+        <li>Los trabajos se desarrollan en grupos de 2 o 3 integrantes.</li>
+        <li>La conformación del grupo debe mantenerse hasta la entrega final.</li>
+        <li>La fecha de entrega es la definida por el docente; las entregas fuera de término podrán recibir penalización.</li>
+        <li>Se valorará la entrega en tiempo y forma, en el formato solicitado y con toda la documentación requerida.</li>
+        <li>Se evaluará la resolución del problema, considerando la correctitud de la solución, el uso adecuado de estructuras de datos y algoritmos, la eficiencia de la implementación y el manejo de casos borde.</li>
+        <li>La documentación complementaria, como presentaciones o videos explicativos, también formará parte de la evaluación. Se espera que sea clara, coherente y que justifique las decisiones de diseño con ejemplos, gráficos o tablas cuando sea necesario.</li>
+        <li>La defensa individual será un componente central de la nota final. Cada estudiante deberá poder explicar y justificar la solución implementada, así como responder preguntas técnicas sobre el código y los conceptos aplicados.</li>
+        <li>Se tendrá en cuenta el uso de buenas prácticas, como la documentación del código, el cumplimiento de convenciones de programación y el manejo de versiones, si corresponde.</li>
+        <li>Ante cualquier duda o consulta, el equipo deberá coordinar con los docentes de la materia.</li>
+      </ul>
+    </section>
+
+    <!-- PARTE X -->
+    <section class="part" id="parte10">
+      <div class="part-head"><span class="part-num">X</span><h2>Preguntas que todo el equipo debería poder responder</h2></div>
+      <div class="qa-grid">
+        <div class="qa-card"><h4>Sobre las estructuras</h4><ul><li>¿Por qué elegimos esta estructura?</li><li>¿Qué alternativa podríamos haber usado?</li><li>¿Ventajas y desventajas?</li></ul></div>
+        <div class="qa-card"><h4>Sobre complejidad</h4><ul><li>¿Cuánto cuesta esta operación?</li><li>¿Qué pasa cuando crece el dataset?</li><li>¿Cuál es el peor caso?</li></ul></div>
+        <div class="qa-card"><h4>Sobre árboles</h4><ul><li>¿Por qué usamos un árbol?</li><li>¿Qué pasa si se desbalancea?</li><li>¿Qué aporta AVL?</li></ul></div>
+        <div class="qa-card"><h4>Sobre heaps</h4><ul><li>¿Por qué un heap para el ranking?</li><li>¿Qué diferencia hay con ordenar todo el dataset?</li></ul></div>
+        <div class="qa-card"><h4>Sobre grafos</h4><ul><li>¿Qué representa cada vértice? ¿Cada arista?</li><li>¿Por qué es dirigido/no dirigido?</li><li>¿Pesado/no pesado?</li></ul></div>
+        <div class="qa-card"><h4>Sobre recorridos</h4><ul><li>¿Cuándo conviene BFS? ¿Cuándo DFS?</li><li>¿Complejidad de cada uno?</li></ul></div>
+        <div class="qa-card"><h4>Sobre caminos</h4><ul><li>¿Qué significa "camino mínimo" en nuestro problema?</li><li>¿Qué representa el costo?</li><li>¿Por qué ese algoritmo?</li></ul></div>
+      </div>
+    </section>
+
+    <!-- PARTE XI -->
+    <section class="part" id="parte11">
+      <div class="part-head"><span class="part-num">XI</span><h2>Lo que NO se busca, y la misión final</h2></div>
+
+      <h3>11.1 &nbsp;Este proyecto NO busca</h3>
+      <ul class="not-list">
+        <li>Desarrollar una aplicación comercial completa.</li>
+        <li>Una interfaz gráfica espectacular.</li>
+        <li>Usar inteligencia artificial de forma obligatoria.</li>
+        <li>Delegar todo el problema a servicios externos.</li>
+        <li>Miles de líneas de código.</li>
+        <li>Incorporar estructuras de forma artificial, "porque hay que meterlas".</li>
+      </ul>
+
+      <h3>11.2 &nbsp;La pregunta más importante</h3>
+      <p>Cada vez que el equipo incorpore una estructura o algoritmo, debe poder responder:</p>
+      <blockquote style="text-align:center; font-family:var(--mono); font-size:1.15rem; border-left:none; border-top:3px solid var(--amber); border-radius:0 0 var(--radius) var(--radius);">"¿Por qué esta estructura?"</blockquote>
+      <p><b>No alcanza con:</b> "Porque es lo que vimos esta semana."</p>
+      <p><b>Sí alcanza con algo como:</b></p>
+      <blockquote>"Elegimos un heap porque necesitamos mantener rápidamente los elementos con mayor prioridad y nuestro sistema consulta frecuentemente los mejores N resultados."</blockquote>
+      <blockquote>"Usamos BFS porque necesitamos encontrar la relación más cercana entre dos elementos y todas las conexiones tienen el mismo costo."</blockquote>
+      <blockquote>"Usamos un árbol balanceado porque hacemos búsquedas frecuentes y queremos evitar que el árbol degrade a un comportamiento lineal."</blockquote>
+
+      <h3>11.3 &nbsp;El producto final</h3>
+      <pre class="ascii">┌──────────────────────────────────────┐
+│          NUESTRO PRODUCTO             │
+├──────────────────────────────────────┤
+│                                        │
+│  Problema real                        │
+│       ↓                               │
+│  Modelo de datos                      │
+│       ↓                               │
+│  Estructuras                          │
+│       ↓                               │
+│  Algoritmos                           │
+│       ↓                               │
+│  Recomendaciones                      │
+│       ↓                               │
+│  Interfaz de terminal                 │
+│       ↓                               │
+│  Producto funcional y documentado     │
+│                                        │
+└──────────────────────────────────────┘</pre>
+
+      <div class="final-mission">
+        <div class="line1">No construyas una colección de ejercicios.</div>
+        <div class="line2">Construí un sistema que alguien realmente quiera usar.</div>
+        <p class="dim" style="max-width:50ch; margin:0.8em auto 0;">Las estructuras de datos son las herramientas.</p>
+        <div class="line3">EL PROBLEMA REAL ES EL DESAFÍO.</div>
+      </div>
+    </section>
+
+    <footer>
+      <span>Estructuras de Datos · UNaB — Trabajo Práctico Integrador</span>
+      <span>Consultas: <a href="mailto:angel.bianco@unab.edu.ar">angel.bianco@unab.edu.ar</a></span>
+    </footer>
+  </main>
+</div>
+
+<script>
+  // mobile nav toggle
+  const toggle = document.getElementById('navToggle');
+  const sidebar = document.getElementById('sidebar');
+  toggle?.addEventListener('click', () => {
+    const open = sidebar.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', open);
+  });
+  sidebar?.addEventListener('click', (e) => {
+    if (e.target.tagName === 'A') { sidebar.classList.remove('open'); toggle?.setAttribute('aria-expanded','false'); }
+  });
+
+  // active link highlight
+  const links = document.querySelectorAll('nav.sidebar a[href^="#"]');
+  const targets = Array.from(links).map(l => document.querySelector(l.getAttribute('href'))).filter(Boolean);
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      const id = '#' + entry.target.id;
+      const link = document.querySelector(`nav.sidebar a[href="${id}"]`);
+      if (!link) return;
+      if (entry.isIntersecting) {
+        links.forEach(l => l.classList.remove('active'));
+        link.classList.add('active');
+      }
+    });
+  }, { rootMargin: '-15% 0px -75% 0px' });
+  targets.forEach(t => io.observe(t));
+
+  // typewriter hero terminal
+  const el = document.getElementById('typewriter');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const lines = [
+    { p: '> Buscar película', v: '' },
+    { p: 'Título:', v: ' Matrix' },
+    { p: '> Top 10 películas', v: '' },
+    { p: '> Películas relacionadas con Matrix', v: '' },
+    { p: '> ¿Qué puedo ver si me gustó Matrix?', v: '' },
+  ];
+  const finalOutput = `
+╔══════════════════════════════════════╗
+║          🎬 CINEBOT                  ║
+╠══════════════════════════════════════╣
+║ Si te gustó MATRIX, quizás te         ║
+║ interesen:                            ║
+║                                        ║
+║ 1. Inception             ⭐ 9.1        ║
+║ 2. Blade Runner 2049     ⭐ 8.8        ║
+║ 3. Ex Machina            ⭐ 8.6        ║
+║                                        ║
+╚══════════════════════════════════════╝`;
+
+  async function typeLine(text, speed=28){
+    for (let i=0;i<text.length;i++){
+      el.textContent += text[i];
+      await new Promise(r=>setTimeout(r, speed));
+    }
+  }
+  async function runTypewriter(){
+    if (!el) return;
+    if (reduceMotion){
+      el.innerHTML = '<span class="prompt">$</span> python3 main.py\n' + finalOutput;
+      return;
+    }
+    el.textContent = '';
+    await typeLine('$ python3 main.py\n', 18);
+    await typeLine('> Buscar película\nTítulo: ', 22);
+    await typeLine('Matrix\n', 55);
+    await new Promise(r=>setTimeout(r,300));
+    el.textContent += finalOutput;
+  }
+  runTypewriter();
+</script>
+</body>
+</html>
