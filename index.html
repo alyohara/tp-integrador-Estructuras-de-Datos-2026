@@ -235,7 +235,12 @@
 
   .rubric-table td:last-child, .rubric-table th:last-child{ text-align:right; font-family:var(--mono); }
 
-  .filetree{ font-family:var(--mono); font-size:.82rem; color:var(--text-dim); background:var(--bg-panel); border:1px solid var(--border); border-radius:var(--radius); padding:1em 1.2em; overflow-x:auto; }
+  .filetree{
+    display:block; font-family:var(--mono); font-size:.82rem; color:var(--text-dim);
+    background:var(--bg-panel); border:1px solid var(--border); border-radius:var(--radius);
+    padding:1em 1.2em; overflow-x:auto; white-space:pre; line-height:1.7;
+    tab-size:2; margin:1.2em 0;
+  }
   .filetree .f{ color:var(--green); }
   .filetree .d{ color:var(--amber); }
 
@@ -687,7 +692,7 @@ Arrival</pre>
       </ul>
 
       <h3>4.2 &nbsp;Arquitectura sugerida</h3>
-      <div class="filetree">proyecto/
+      <pre class="filetree">proyecto/
 │
 ├── <span class="d">modelos/</span>
 │   ├── <span class="f">pelicula.py</span>
@@ -722,7 +727,8 @@ Arrival</pre>
 ├── <span class="d">docs/</span>               # ver Parte VII
 │
 ├── <span class="f">main.py</span>
-└── <span class="f">README.md</span></div>
+└── <span class="f">README.md</span>
+      </pre>
       <p>Esta estructura es solo una propuesta: el equipo puede organizar el proyecto de otra manera, pero debe poder <b>justificar sus decisiones de diseño</b> en la defensa.</p>
     </section>
 
